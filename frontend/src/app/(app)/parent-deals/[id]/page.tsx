@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { EmptyRow } from "@/components/data-table";
+import { DeleteButton } from "@/components/delete-button";
 import { DealPartners } from "@/components/deal/partners";
 import { DealPayments } from "@/components/deal/payments";
 import { InlineLoader, PageLoader } from "@/components/loader";
@@ -205,6 +206,7 @@ function ParentDealDetail() {
                 <TableHead>Slots in use</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Profit / loss</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -233,10 +235,20 @@ function ParentDealDetail() {
                   <TableCell className="whitespace-nowrap text-right">
                     <ProfitCell profit={s.profit} recovery={s.recovery_pct} />
                   </TableCell>
+                  <TableCell className="text-right">
+                    <DeleteButton
+                      iconOnly
+                      path={`/deals/${s.id}`}
+                      name={s.title}
+                      what="show"
+                      rule="Only a show whose slots never had a channel and that has no expenses can be deleted. Its episodes and documents go with it. Otherwise set its status to Terminated."
+                      onDeleted={load}
+                    />
+                  </TableCell>
                 </TableRow>
               ))}
               {parent.shows.length === 0 && (
-                <EmptyRow colSpan={8}>
+                <EmptyRow colSpan={9}>
                   No shows yet.{" "}
                   <Link href={`/deals/new?parent=${parent.id}`} className="font-medium text-primary hover:underline">
                     Add the first show

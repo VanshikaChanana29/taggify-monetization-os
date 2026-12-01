@@ -2,9 +2,10 @@
 
 import { ArrowLeft, Pencil } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { DeleteButton } from "@/components/delete-button";
 import { Notice } from "@/components/notice";
 import { StatusPill } from "@/components/status-pill";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ function History({ title, rows }: { title: string; rows: TeamHistoryItem[] }) {
 
 export default function TeamPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [people, setPeople] = useState<Employee[]>([]);
   const [leadId, setLeadId] = useState("");
@@ -103,10 +105,19 @@ export default function TeamPage() {
             {team.description && <span className="text-sm text-muted-foreground">{team.description}</span>}
           </div>
         </div>
-        <Button size="lg" variant="outline" onClick={() => setEditing((v) => !v)}>
-          <Pencil />
-          Edit team
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="lg" variant="outline" onClick={() => setEditing((v) => !v)}>
+            <Pencil />
+            Edit team
+          </Button>
+          <DeleteButton
+            path={`/teams/${team.id}`}
+            name={team.name}
+            what="team"
+            rule="Only a team nobody has ever been in or led can be deleted — e.g. one created by mistake. Otherwise move its people out and mark it inactive, because incentives are worked out from that history."
+            onDeleted={() => router.push("/people/teams")}
+          />
+        </div>
       </div>
 
       {error && <Notice kind="error">{error}</Notice>}

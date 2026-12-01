@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 
 import { EmptyRow } from "@/components/data-table";
 import { Field, INVALID, fieldFor } from "@/components/deal/form-bits";
+import { DeleteButton } from "@/components/delete-button";
 import { Notice } from "@/components/notice";
 import { Pill } from "@/components/pill";
 import { Button } from "@/components/ui/button";
@@ -184,6 +185,16 @@ export function StatementTab({
                 <Upload />
                 Upload statement file
               </Button>
+              {statement && (
+                <DeleteButton
+                  size="default"
+                  path={`/finance/statements/${statement.id}`}
+                  name={`${name}'s ${formatMonth(month)} statement`}
+                  what="statement"
+                  rule="Removes their totals and channel lines for this month (e.g. entered for the wrong CMS or month). A closed month's statement cannot be deleted."
+                  onDeleted={() => onSaved("Statement deleted.")}
+                />
+              )}
             </div>
           </div>
 

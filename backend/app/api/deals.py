@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import delete as sa_delete
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import Auth, AuthContext, client_ip
@@ -18,6 +19,7 @@ from app.models import (
     DealDocument,
     DealEpisode,
     DealEpisodeRange,
+    DealExpense,
     DealSlot,
     ParentDeal,
     SlotAssignment,
@@ -38,6 +40,7 @@ from app.schemas.deals import (
     SlotOut,
     SlotUpdate,
 )
+from app.services import file_store
 from app.services.assignments import (
     AssignmentError,
     assign_channel,
@@ -479,6 +482,70 @@ def update_deal(
     db.commit()
     db.expire_all()
     return _out(db, _get_deal(db, ctx, deal.id), company_today(ctx.organization))
+
+
+@router.delete("/{deal_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_deal(deal_id: uuid.UUID, ctx: Auth, request: Request, db: DbSession) -> None:
+    """Delete a show nothing has used yet (e.g. added by mistake).
+
+    A show whose slots have ever had a channel, or with expenses, cannot be deleted: that is
+    the company's rights and cost history. Mark it terminated instead, or delete the
+    expenses first. Its slots, episode ranges, episodes and documents go with it.
+    """
+    deal = _get_deal(db, ctx, deal_id)
+    slot_ids = [s.id for s in deal.slots]
+    assignments = (
+        db.scalar(
+            select(func.count())
+            .select_from(SlotAssignment)
+            .where(SlotAssignment.slot_id.in_(slot_ids))
+        )
+        if slot_ids
+        else 0
+    ) or 0
+    expenses = (
+        db.scalar(
+            select(func.count()).select_from(DealExpense).where(DealExpense.deal_id == deal.id)
+        )
+        or 0
+    )
+    used = []
+    if assignments:
+        used.append(
+            f"{assignments} channel assignment{'' if assignments == 1 else 's'} on its slots"
+        )
+    if expenses:
+        used.append(f"{expenses} expense{'' if expenses == 1 else 's'}")
+    if used:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{deal.title} cannot be deleted: it has {' and '.join(used)}. That history must "
+            "stay, so set its status to Terminated instead (delete expenses first if they "
+            "were added by mistake).",
+        )
+    keys = list(
+        db.scalars(
+            select(DealDocument.storage_key).where(
+                DealDocument.deal_id == deal.id, DealDocument.storage_key.is_not(None)
+            )
+        )
+    )
+    db.execute(sa_delete(DealEpisode).where(DealEpisode.deal_id == deal.id))
+    db.execute(sa_delete(DealDocument).where(DealDocument.deal_id == deal.id))
+    record_audit(
+        db,
+        "deal.deleted",
+        organization_id=ctx.organization.id,
+        user_id=ctx.user.id,
+        entity_type="deal",
+        entity_id=deal.id,
+        details={"title": deal.title, "parent": deal.parent.name},
+        ip=client_ip(request),
+    )
+    db.delete(deal)
+    db.commit()
+    for key in keys:
+        file_store.remove(key)
 
 
 @router.patch("/{deal_id}/slots/{slot_id}")

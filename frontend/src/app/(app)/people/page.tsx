@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { EmptyRow, SortableHead, TablePagination } from "@/components/data-table";
+import { DeleteButton } from "@/components/delete-button";
 import { EmployeeForm } from "@/components/employee-form";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
@@ -187,6 +188,7 @@ export default function PeoplePage() {
               <SortableHead label="Fixed pay / mo" sortKey="pay" sort={table.sort} onSort={table.toggleSort} />
               <SortableHead label="Gross incentive" sortKey="incentive" sort={table.sort} onSort={table.toggleSort} />
               <TableHead>Status</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -241,10 +243,24 @@ export default function PeoplePage() {
                 <TableCell>
                   <StatusPill active={e.is_active} />
                 </TableCell>
+                <TableCell className="text-right">
+                  <DeleteButton
+                    iconOnly
+                    path={`/employees/${e.id}`}
+                    name={e.full_name}
+                    what="person"
+                    rule={"Only someone who has never managed a channel, led a team or been in an incentive run can be deleted — e.g. added by mistake. Otherwise mark them inactive, so incentive history stays."}
+                    onDeleted={() => {
+                      setError(null);
+                      setNotice(`${e.full_name} deleted.`);
+                      load();
+                    }}
+                  />
+                </TableCell>
               </TableRow>
             ))}
             {table.total === 0 && (
-              <EmptyRow colSpan={9}>{people.length ? "Nobody matches these filters." : "No people yet — add your team."}</EmptyRow>
+              <EmptyRow colSpan={10}>{people.length ? "Nobody matches these filters." : "No people yet — add your team."}</EmptyRow>
             )}
           </TableBody>
         </Table>

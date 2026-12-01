@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { EmptyRow } from "@/components/data-table";
 import { Field, INVALID, fieldFor } from "@/components/deal/form-bits";
+import { DeleteButton } from "@/components/delete-button";
 import { useFinanceMonth } from "@/components/finance/finance-shell";
 import { Notice } from "@/components/notice";
 import { useOrganization } from "@/components/session-provider";
@@ -104,9 +105,23 @@ function FxTab() {
                       {r.currency} 1,000 → {base} {(1000 * Number(r.rate)).toLocaleString("en-IN")}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="sm" onClick={() => openFor(m, r.currency, String(Number(r.rate)))}>
-                        Change
-                      </Button>
+                      <div className="flex items-center justify-end gap-2">
+                        <Button variant="ghost" size="sm" onClick={() => openFor(m, r.currency, String(Number(r.rate)))}>
+                          Change
+                        </Button>
+                        <DeleteButton
+                          iconOnly
+                          path={`/fx-rates/${r.id}`}
+                          name={`${r.currency} rate for ${formatMonth(m)}`}
+                          what="rate"
+                          rule="Only a rate set by mistake can be deleted: not one in a closed month, and not one that prices revenue (use Change to correct those)."
+                          onDeleted={() => {
+                            setError(null);
+                            setNotice(`${r.currency} rate for ${formatMonth(m)} deleted.`);
+                            load();
+                          }}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 )),

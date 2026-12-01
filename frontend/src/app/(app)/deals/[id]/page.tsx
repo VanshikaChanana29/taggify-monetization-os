@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { DealActivity } from "@/components/deal/activity";
+import { DeleteButton } from "@/components/delete-button";
 import { type DealTab, DealOverview } from "@/components/deal/overview";
 import { DealEarnings } from "@/components/deal/earnings";
 import { DealProfitability } from "@/components/deal/profitability";
@@ -100,12 +101,22 @@ function DealDetail() {
               <span className="text-sm text-muted-foreground">{DEAL_TYPE_LABELS[deal.deal_type]}</span>
             </div>
           </div>
-          <Button variant="outline" asChild>
-            <Link href={`/deals/${deal.id}/edit`}>
-              <Pencil />
-              Edit deal
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link href={`/deals/${deal.id}/edit`}>
+                <Pencil />
+                Edit deal
+              </Link>
+            </Button>
+            <DeleteButton
+              size="default"
+              path={`/deals/${deal.id}`}
+              name={deal.title}
+              what="show"
+              rule="Only a show whose slots never had a channel and that has no expenses can be deleted — e.g. one added by mistake. Its episodes and documents go with it. Otherwise set its status to Terminated, so its history stays."
+              onDeleted={() => router.push(`/parent-deals/${deal.parent_id}`)}
+            />
+          </div>
         </div>
         <div className="mt-6 grid gap-5 border-t pt-5 sm:grid-cols-2 lg:grid-cols-5">
           <Fact label={deal.deal_type === "hybrid" ? "Guarantee + share" : deal.deal_type === "partnership" ? "Revenue split" : "Show amount"} value={dealValue(deal)} info={HELP.dealType} />

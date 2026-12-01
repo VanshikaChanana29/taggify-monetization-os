@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useEffect, useState } from "react";
 
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, EmptyRow, SortableHead, TablePagination } from "@/components/data-table";
+import { DeleteButton } from "@/components/delete-button";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Pill } from "@/components/pill";
@@ -62,6 +63,8 @@ function DealsPage() {
   /** Shows of the deals opened in the list, by deal id (null while loading). */
   const [open, setOpen] = useState<Record<string, DealListItem[] | null>>({});
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     api<DealsSummary>("/deals/summary")
@@ -99,7 +102,7 @@ function DealsPage() {
     return () => {
       cancelled = true;
     };
-  }, [filters, sort, page, pageSize]);
+  }, [filters, sort, page, pageSize, reload]);
 
   function toggle(id: string) {
     if (id in open) {
@@ -180,6 +183,7 @@ function DealsPage() {
       </div>
 
       {error && <Notice kind="error">{error}</Notice>}
+      {notice && <Notice kind="success">{notice}</Notice>}
       {added && <Notice kind="success">{added} added. It is at the top of the list (newest first).</Notice>}
 
       <ListFilters
@@ -211,6 +215,7 @@ function DealsPage() {
               <SortableHead label="Term ends" sortKey="term_end" sort={sort} onSort={toggleSort} />
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Profit / loss</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -263,10 +268,24 @@ function DealsPage() {
                     <TableCell className="whitespace-nowrap text-right">
                       <Profit profit={p.profit} recovery={p.recovery_pct} />
                     </TableCell>
+                    <TableCell className="text-right">
+                      <DeleteButton
+                        iconOnly
+                        path={`/parent-deals/${p.id}`}
+                        name={p.name}
+                        what="deal"
+                        rule="Only a deal with no shows under it can be deleted. Delete or move its shows first."
+                        onDeleted={() => {
+                          setError(null);
+                          setNotice(`${p.name} deleted.`);
+                          setReload((n) => n + 1);
+                        }}
+                      />
+                    </TableCell>
                   </TableRow>
                   {isOpen && shows === null && (
                     <TableRow>
-                      <TableCell colSpan={10} className="bg-muted/30 pl-16 text-sm text-muted-foreground">
+                      <TableCell colSpan={11} className="bg-muted/30 pl-16 text-sm text-muted-foreground">
                         Loading shows…
                       </TableCell>
                     </TableRow>
@@ -293,13 +312,28 @@ function DealsPage() {
                       <TableCell className="whitespace-nowrap text-right">
                         <Profit profit={d.profit} recovery={d.recovery_pct} />
                       </TableCell>
+                      <TableCell className="text-right">
+                        <DeleteButton
+                          iconOnly
+                          path={`/deals/${d.id}`}
+                          name={d.title}
+                          what="show"
+                          rule="Only a show whose slots never had a channel and that has no expenses can be deleted. Its episodes and documents go with it. Otherwise set its status to Terminated."
+                          onDeleted={() => {
+                            setError(null);
+                            setNotice(`${d.title} deleted.`);
+                            setOpen((o) => ({ ...o, [p.id]: (o[p.id] ?? []).filter((x) => x.id !== d.id) }));
+                            setReload((n) => n + 1);
+                          }}
+                        />
+                      </TableCell>
                     </TableRow>
                   ))}
                 </Fragment>
               );
             })}
             {data && data.total === 0 && (
-              <EmptyRow colSpan={10}>
+              <EmptyRow colSpan={11}>
                 {Object.values(filters).some(Boolean) ? "No deals match these filters." : "No deals yet — create the first one."}
               </EmptyRow>
             )}

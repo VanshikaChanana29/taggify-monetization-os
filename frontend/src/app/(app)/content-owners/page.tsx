@@ -4,6 +4,7 @@ import { Building, Pencil, Plus, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { EmptyRow, SortableHead, TablePagination } from "@/components/data-table";
+import { DeleteButton } from "@/components/delete-button";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { useOrganization } from "@/components/session-provider";
@@ -260,9 +261,23 @@ export default function ContentOwnersPage() {
                   <StatusPill active={o.is_active} />
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button variant="outline" size="icon" aria-label={`Edit ${o.name}`} onClick={() => startEdit(o)}>
-                    <Pencil />
-                  </Button>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" size="icon" aria-label={`Edit ${o.name}`} onClick={() => startEdit(o)}>
+                      <Pencil />
+                    </Button>
+                    <DeleteButton
+                      iconOnly
+                      path={`/content-owners/${o.id}`}
+                      name={o.name}
+                      what="owner"
+                      rule="Only an owner with no deals can be deleted. If it has deals, delete those first or mark the owner inactive."
+                      onDeleted={() => {
+                        setError(null);
+                        setNotice(`${o.name} deleted.`);
+                        load();
+                      }}
+                    />
+                  </div>
                 </TableCell>
               </TableRow>
             ))}

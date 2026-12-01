@@ -419,6 +419,51 @@ def set_fx(body: FxRateIn, ctx: Auth, request: Request, db: DbSession) -> FxRate
     return FxRateOut(id=rate.id, month=body.month, currency=rate.currency, rate=rate.rate)
 
 
+@router.delete("/fx-rates/{rate_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_fx(rate_id: uuid.UUID, ctx: Auth, request: Request, db: DbSession) -> None:
+    """Delete a rate set by mistake (e.g. wrong month or currency).
+
+    A rate that prices revenue, or one in a closed month, stays: correct it with Change
+    instead, so no amount is left without a rate.
+    """
+    rate = db.scalar(
+        select(FxRate).where(FxRate.id == rate_id, FxRate.organization_id == ctx.organization.id)
+    )
+    if rate is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "FX rate not found")
+    if rate.month in closed_months(db, ctx.organization):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"{rate.month:%B %Y} is closed; its FX rate is locked"
+        )
+    has_revenue = db.scalar(
+        select(RevenueFact.id)
+        .where(
+            RevenueFact.organization_id == ctx.organization.id,
+            RevenueFact.currency == rate.currency,
+            RevenueFact.day >= rate.month,
+            RevenueFact.day < month_end(rate.month),
+        )
+        .limit(1)
+    )
+    if has_revenue:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"The {rate.currency} rate for {rate.month:%B %Y} prices revenue in that month, so it "
+            "cannot be deleted. Use Change to correct it instead.",
+        )
+    _audit(
+        db,
+        ctx,
+        request,
+        "fx.deleted",
+        "fx_rate",
+        rate.id,
+        {"name": f"{rate.currency} {rate.month:%Y-%m}", "rate": str(rate.rate)},
+    )
+    db.delete(rate)
+    db.commit()
+
+
 # ---- CMS fee schedules -----------------------------------------------------------------------
 
 
@@ -898,6 +943,36 @@ def set_statement(body: StatementIn, ctx: Auth, request: Request, db: DbSession)
     db.commit()
     file_store.remove(old_key)
     return _statement_out(db, statement)
+
+
+@router.delete("/finance/statements/{statement_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_statement(statement_id: uuid.UUID, ctx: Auth, request: Request, db: DbSession) -> None:
+    """Delete a CMS statement entered for the wrong CMS or month. A closed month's stays."""
+    statement = db.scalar(
+        select(CmsStatement).where(
+            CmsStatement.id == statement_id, CmsStatement.organization_id == ctx.organization.id
+        )
+    )
+    if statement is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Statement not found")
+    try:
+        ensure_open(db, ctx.organization, statement.month, "This statement")
+    except MonthClosedError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    cms = _cms(db, ctx, statement.cms_partner_id)
+    _audit(
+        db,
+        ctx,
+        request,
+        "cms.statement_deleted",
+        "cms_partner",
+        cms.id,
+        {"name": f"{cms.name} {statement.month:%Y-%m}", "net": str(statement.net_amount)},
+    )
+    key = statement.storage_key
+    db.delete(statement)
+    db.commit()
+    file_store.remove(key)
 
 
 def _statement_out(db: Session, st: CmsStatement) -> StatementOut:

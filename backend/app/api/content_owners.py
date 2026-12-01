@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import Auth, client_ip
 from app.core.database import DbSession
-from app.models import ContentDeal, ContentOwner
+from app.models import ContentDeal, ContentOwner, ParentDeal
 from app.schemas.deals import OwnerIn, OwnerOut
 from app.services.audit import record_audit
 
@@ -114,3 +114,49 @@ def update_owner(
     db.commit()
     db.refresh(owner)
     return _out(owner, _deal_counts(db, ctx.organization.id).get(owner.id, 0))
+
+
+@router.delete("/{owner_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_owner(owner_id: uuid.UUID, ctx: Auth, request: Request, db: DbSession) -> None:
+    """Delete a content owner no deal points at (e.g. added by mistake).
+
+    An owner with deals cannot be deleted: delete those deals first, or mark the owner
+    inactive so it cannot get new ones.
+    """
+    owner = db.scalar(
+        select(ContentOwner).where(
+            ContentOwner.id == owner_id, ContentOwner.organization_id == ctx.organization.id
+        )
+    )
+    if owner is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Content owner not found")
+    parents = (
+        db.scalar(
+            select(func.count()).select_from(ParentDeal).where(ParentDeal.owner_id == owner.id)
+        )
+        or 0
+    )
+    shows = (
+        db.scalar(
+            select(func.count()).select_from(ContentDeal).where(ContentDeal.owner_id == owner.id)
+        )
+        or 0
+    )
+    if parents or shows:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{owner.name} cannot be deleted: it has {parents} deal(s) with {shows} show(s). "
+            "Delete those deals first, or mark the owner inactive instead (Edit → Active).",
+        )
+    record_audit(
+        db,
+        "owner.deleted",
+        organization_id=ctx.organization.id,
+        user_id=ctx.user.id,
+        entity_type="content_owner",
+        entity_id=owner.id,
+        details={"name": owner.name},
+        ip=client_ip(request),
+    )
+    db.delete(owner)
+    db.commit()

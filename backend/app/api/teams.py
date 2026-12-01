@@ -175,6 +175,42 @@ def update_team(
     return _outs(db, [team])[0]
 
 
+@router.delete("/{team_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_team(team_id: uuid.UUID, ctx: Auth, request: Request, db: DbSession) -> None:
+    """Delete a team nobody has been in or led (e.g. created by mistake).
+
+    Team membership and lead history is what team-lead incentives are worked out from, so a
+    team with any of it cannot be deleted. Move its people out and mark it inactive instead.
+    """
+    team = _get(db, ctx, team_id)
+
+    def count(model) -> int:
+        return (
+            db.scalar(select(func.count()).select_from(model).where(model.team_id == team.id)) or 0
+        )
+
+    members, leads = count(TeamMembership), count(TeamLeadAssignment)
+    if members or leads:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{team.name} cannot be deleted: it has history of {members} membership(s) and "
+            f"{leads} lead assignment(s), which incentives are worked out from. Mark it "
+            "inactive instead (Edit → Active).",
+        )
+    record_audit(
+        db,
+        "team.deleted",
+        organization_id=ctx.organization.id,
+        user_id=ctx.user.id,
+        entity_type="team",
+        entity_id=team.id,
+        details={"name": team.name},
+        ip=client_ip(request),
+    )
+    db.delete(team)
+    db.commit()
+
+
 @router.post("/{team_id}/lead")
 def change_lead(
     team_id: uuid.UUID, body: TeamLeadIn, ctx: Auth, request: Request, db: DbSession

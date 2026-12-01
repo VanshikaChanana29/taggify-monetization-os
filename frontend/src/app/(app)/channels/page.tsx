@@ -9,6 +9,7 @@ import { ChannelForm } from "@/components/channel-form";
 import { ChannelImportDialog } from "@/components/channel-import-dialog";
 import { type FilterField, ListFilters } from "@/components/list-filters";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, EmptyRow, SortableHead, TablePagination } from "@/components/data-table";
+import { DeleteButton } from "@/components/delete-button";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Pill } from "@/components/pill";
@@ -387,6 +388,7 @@ function ChannelsPage() {
               <SortableHead label="Views" sortKey="views" sort={sort} onSort={toggleSort} className="text-right" />
               <SortableHead label="RPM" sortKey="rpm" sort={sort} onSort={toggleSort} className="text-right" />
               <SortableHead label="Subscribers" sortKey="subs" sort={sort} onSort={toggleSort} className="text-right" />
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -445,11 +447,25 @@ function ChannelsPage() {
                       </p>
                     )}
                   </TableCell>
+                  <TableCell className="text-right">
+                    <DeleteButton
+                      iconOnly
+                      path={`/channels/${c.id}`}
+                      name={c.name}
+                      what="channel"
+                      rule="Only a channel with no revenue, no deal slot (ever) and no incentives can be deleted — e.g. one added or imported by mistake. Otherwise mark it inactive, so its records stay."
+                      onDeleted={() => {
+                        setError(null);
+                        setNotice(`${c.name} deleted.`);
+                        refresh();
+                      }}
+                    />
+                  </TableCell>
                 </TableRow>
               );
             })}
             {data && data.total === 0 && (
-              <EmptyRow colSpan={10}>{anyFilter ? "No channels match these filters." : "No channels yet — add your first one."}</EmptyRow>
+              <EmptyRow colSpan={11}>{anyFilter ? "No channels match these filters." : "No channels yet — add your first one."}</EmptyRow>
             )}
           </TableBody>
         </Table>

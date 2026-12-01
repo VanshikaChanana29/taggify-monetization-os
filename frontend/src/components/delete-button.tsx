@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 /**
  * A Delete button with a confirm popup. The server refuses anything with history (money,
  * slots, incentives…); its reason is shown in the popup, with what to do instead.
+ * `iconOnly` gives a small trash icon for table rows; clicks never reach the row behind.
  */
 export function DeleteButton({
   path,
@@ -19,6 +20,7 @@ export function DeleteButton({
   rule,
   onDeleted,
   size = "lg",
+  iconOnly = false,
 }: {
   path: string;
   name: string;
@@ -26,6 +28,7 @@ export function DeleteButton({
   rule: string;
   onDeleted: () => void;
   size?: "sm" | "lg" | "default";
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,9 +49,12 @@ export function DeleteButton({
   }
 
   return (
-    <>
+    // A span, not a fragment, so a click in the button or popup does not open a clickable row.
+    <span className="contents" onClick={(e) => e.stopPropagation()}>
       <Button
-        size={size}
+        size={iconOnly ? "icon" : size}
+        aria-label={iconOnly ? `Delete ${name}` : undefined}
+        title={iconOnly ? `Delete ${name}` : undefined}
         variant="outline"
         className="text-red-600 hover:text-red-700 dark:text-red-400"
         onClick={() => {
@@ -57,7 +63,7 @@ export function DeleteButton({
         }}
       >
         <Trash2 />
-        Delete
+        {!iconOnly && "Delete"}
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} title={`Delete ${name}?`} description="This cannot be undone.">
         <div className="space-y-4 text-sm">
@@ -73,6 +79,6 @@ export function DeleteButton({
           </Button>
         </DialogFooter>
       </Dialog>
-    </>
+    </span>
   );
 }

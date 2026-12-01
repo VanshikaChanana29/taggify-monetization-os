@@ -1,5 +1,10 @@
 """CMS statement files and channel-by-channel reconciliation (working document §3, scenario 05)."""
 
+from datetime import UTC, date, datetime
+
+from sqlalchemy import select
+
+from app.models import CmsPartner, MonthClose
 from tests.test_finance import MONTH, founder, slide9  # noqa: F401
 
 
@@ -104,3 +109,28 @@ def test_statement_file_problems(founder):  # noqa: F811
     ).json()
     assert r["statement"] is None
     assert [e["message"][:9] for e in r["errors"]] == ["Net 5 is ", "Currency "]
+
+
+def test_statement_is_deleted_unless_its_month_is_closed(founder, db):  # noqa: F811
+    cms_a = slide9(founder)
+    st = upload(founder, cms_a, STATEMENT).json()["statement"]
+    assert founder.delete(f"/api/finance/statements/{st['id']}").status_code == 204
+    detail = founder.get(f"/api/finance/settlements/{cms_a}?month={MONTH}").json()
+    assert detail["statement"] is None and detail["reconciliation"] == []
+    assert "cms.statement_deleted" in {
+        x["action"] for x in founder.get("/api/audit-logs").json()["items"]
+    }
+
+    st = upload(founder, cms_a, STATEMENT).json()["statement"]
+    org = db.scalar(select(CmsPartner.organization_id).where(CmsPartner.id == cms_a))
+    db.add(
+        MonthClose(
+            organization_id=org,
+            month=date.fromisoformat(f"{MONTH}-01"),
+            closed_at=datetime.now(UTC),
+            snapshot={},
+        )
+    )
+    db.commit()
+    r = founder.delete(f"/api/finance/statements/{st['id']}")
+    assert r.status_code == 409 and "closed" in r.json()["detail"]

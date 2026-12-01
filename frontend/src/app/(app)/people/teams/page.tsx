@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { EmptyRow, SortableHead, TablePagination } from "@/components/data-table";
+import { DeleteButton } from "@/components/delete-button";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { PeopleTabs } from "@/components/people-tabs";
@@ -195,6 +196,7 @@ export default function TeamsPage() {
               <SortableHead label="Members" sortKey="members" sort={table.sort} onSort={table.toggleSort} />
               <SortableHead label="Channels" sortKey="channels" sort={table.sort} onSort={table.toggleSort} />
               <TableHead>Status</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -211,10 +213,13 @@ export default function TeamsPage() {
                 <TableCell>
                   <StatusPill active={t.is_active} />
                 </TableCell>
+                <TableCell className="text-right">
+                  <DeleteButton iconOnly path={`/teams/${t.id}`} name={t.name} what="team" rule={"Only a team nobody has ever been in or led can be deleted. Otherwise move its people out and mark it inactive, because incentives are worked out from that history."} onDeleted={load} />
+                </TableCell>
               </TableRow>
             ))}
             {table.total === 0 && (
-              <EmptyRow colSpan={6}>{teams.length ? "No teams match these filters." : "No teams yet — create the first one."}</EmptyRow>
+              <EmptyRow colSpan={7}>{teams.length ? "No teams match these filters." : "No teams yet — create the first one."}</EmptyRow>
             )}
           </TableBody>
         </Table>
