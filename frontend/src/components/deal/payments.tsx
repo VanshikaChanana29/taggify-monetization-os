@@ -44,6 +44,20 @@ function addMonths(iso: string, k: number): string {
 
 const MAX_REPEAT = 120;
 
+/**
+ * The reference for the k-th installment of a repeat (k = 0 is the one typed in).
+ * A trailing number counts up, keeping its zeros: "Sony invoice 2026/014" → 2026/015, 2026/016…
+ * Without one, a counter is added: "Sony invoice" → "Sony invoice #1", "#2"…
+ */
+function numberedRef(ref: string, k: number): string {
+  const text = ref.trim();
+  if (!text) return "";
+  const match = text.match(/^(.*?)(\d+)$/);
+  if (!match) return `${text} #${k + 1}`;
+  const [, head, digits] = match;
+  return head + String(Number(digits) + k).padStart(digits.length, "0");
+}
+
 /** What Taggify owes the content owner and when (PDF slide 11: cash payable, not the rights cost).
  * Paid per parent deal (the contract), not per show. */
 export function DealPayments({ deal, e, onChange }: { deal: ContractRef; e: DealEconomics; onChange: () => void }) {
@@ -79,7 +93,9 @@ export function DealPayments({ deal, e, onChange }: { deal: ContractRef; e: Deal
   const every = Math.min(24, Math.max(1, Math.floor(Number(repeat.every) || 1)));
   const repeating = !editingId && repeat.on && times > 1;
   const plan =
-    repeating && form.due_date ? Array.from({ length: times }, (_, k) => ({ due_date: addMonths(form.due_date, k * every) })) : [];
+    repeating && form.due_date
+      ? Array.from({ length: times }, (_, k) => ({ due_date: addMonths(form.due_date, k * every), reference: numberedRef(form.reference, k) }))
+      : [];
   const planTotal = Number(form.amount || 0) * plan.length;
 
   async function add(event: React.FormEvent) {
@@ -92,7 +108,7 @@ export function DealPayments({ deal, e, onChange }: { deal: ContractRef; e: Deal
       else if (repeating)
         await api(`/parent-deals/${deal.id}/installments/bulk`, {
           method: "POST",
-          json: { installments: plan.map((p) => ({ ...json, due_date: p.due_date })) },
+          json: { installments: plan.map((p) => ({ ...json, due_date: p.due_date, reference: p.reference || null })) },
         });
       else await api(`/parent-deals/${deal.id}/installments`, { method: "POST", json });
       closeForm();
@@ -122,7 +138,9 @@ export function DealPayments({ deal, e, onChange }: { deal: ContractRef; e: Deal
   /** Prefill a new installment from this one: same amount and note, a month later. Nothing saves until "Add". */
   function openCopy(i: Installment) {
     setEditingId(null);
-    setForm({ due_date: addMonths(i.due_date, 1), amount: String(Number(i.amount)), reference: "", notes: i.notes ?? "" });
+    // The next invoice number, when the copied one ends in a number (2026/014 → 2026/015).
+    const ref = i.reference ?? "";
+    setForm({ due_date: addMonths(i.due_date, 1), amount: String(Number(i.amount)), reference: /\d$/.test(ref.trim()) ? numberedRef(ref, 1) : "", notes: i.notes ?? "" });
     setErrors({});
     setAdding(true);
   }
@@ -402,6 +420,7 @@ export function DealPayments({ deal, e, onChange }: { deal: ContractRef; e: Deal
                       <div key={p.due_date} className="flex justify-between gap-3 border-b px-3 py-1.5 last:border-b-0">
                         <span className="text-muted-foreground">
                           {k + 1}. {formatDate(p.due_date)}
+                          {p.reference && <span className="ml-2 font-mono text-xs text-foreground">{p.reference}</span>}
                         </span>
                         <span className="font-medium">{form.amount ? money(form.amount, cur) : "—"}</span>
                       </div>
@@ -412,7 +431,7 @@ export function DealPayments({ deal, e, onChange }: { deal: ContractRef; e: Deal
                     </div>
                   </div>
                 ))}
-              {repeating && <p className="text-xs text-muted-foreground">The note and reference go on every installment. All are saved together, or none.</p>}
+              {repeating && <p className="text-xs text-muted-foreground">Each installment gets its own invoice number: a number at the end counts up (2026/014, 2026/015…), otherwise #1, #2… is added. The note goes on every installment. All are saved together, or none.</p>}
             </div>
           )}
           {errors.form && (
